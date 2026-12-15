@@ -155,3 +155,37 @@ module "role_findings_exporter" {
 
   tags = module.cfg.tags
 }
+
+# The gig judge (nineteenseventytwo-platform apps/gigs/prod, ADR-0023) writes
+# the model's verdicts for the website's Gigs page. Exactly one object: not the
+# pages, not events.json (the web repo's gigs workflow owns that), no listing,
+# no delete, no invalidation - verdicts.json is uploaded with a 5-minute
+# Cache-Control, so the caches catch up without one. The ARN is built from the
+# bucket name, which is known at plan time, rather than from the bucket
+# resource, so the module's count-gated policy input stays known (site.tf).
+data "aws_iam_policy_document" "gig_judge" {
+  statement {
+    sid       = "WriteVerdicts"
+    effect    = "Allow"
+    actions   = ["s3:PutObject"]
+    resources = ["arn:aws:s3:::${module.cfg.buckets.site}/verdicts.json"]
+  }
+}
+
+module "role_gig_judge" {
+  count  = var.publish_cluster_oidc ? 1 : 0
+  source = "../../../modules/aws-cluster-oidc-role"
+
+  name              = "cluster-gig-judge"
+  description       = "Gig judge: writes verdicts.json to the website bucket. Nothing else."
+  oidc_provider_arn = local.cluster_oidc_provider_arn
+  issuer_url        = module.cfg.cluster.oidc_issuer
+  audience          = module.cfg.cluster.audience
+  policy_json       = data.aws_iam_policy_document.gig_judge.json
+
+  service_accounts = [
+    { namespace = "gigs-prod", name = "gig-judge" },
+  ]
+
+  tags = module.cfg.tags
+}
