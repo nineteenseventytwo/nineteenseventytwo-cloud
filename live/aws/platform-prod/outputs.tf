@@ -51,6 +51,7 @@ output "cluster_role_arns" {
   value = {
     vault_unseal    = try(module.role_vault_unseal[0].arn, null)
     longhorn_backup = try(module.role_longhorn_backup[0].arn, null)
+    gig_judge       = try(module.role_gig_judge[0].arn, null)
   }
 }
 
