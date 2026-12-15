@@ -229,6 +229,41 @@ resource "aws_accessanalyzer_archive_rule" "sso_roles_global" {
   }
 }
 
+# Reviewed cluster OIDC roles, archived one ARN at a time. The class stays
+# ACTIVE (see above): a new cluster role still alerts, and is added here only
+# after someone has read its trust and seen `sub` pinned to one service
+# account (modules/aws-cluster-oidc-role does, with StringEquals on sub and
+# aud). Left ACTIVE, a reviewed role re-posts to Slack whenever the analyzer
+# re-evaluates it, which trains everyone to ignore the alert.
+#   cluster-gig-judge  gigs-prod/gig-judge only; PutObject verdicts.json
+#                      (platform-prod cluster-federation.tf), 2026-12-15
+locals {
+  reviewed_cluster_roles = [
+    "arn:aws:iam::${module.cfg.account_ids["platform-prod"]}:role/cluster/cluster-gig-judge",
+  ]
+}
+
+resource "aws_accessanalyzer_archive_rule" "reviewed_cluster_roles" {
+  analyzer_name = aws_accessanalyzer_analyzer.org_external.analyzer_name
+  rule_name     = "reviewed-cluster-oidc-roles"
+
+  filter {
+    criteria = "resource"
+    eq       = local.reviewed_cluster_roles
+  }
+}
+
+resource "aws_accessanalyzer_archive_rule" "reviewed_cluster_roles_global" {
+  provider      = aws.global
+  analyzer_name = aws_accessanalyzer_analyzer.org_external_global.analyzer_name
+  rule_name     = "reviewed-cluster-oidc-roles"
+
+  filter {
+    criteria = "resource"
+    eq       = local.reviewed_cluster_roles
+  }
+}
+
 # The bucket lives in eu-west-2, so only that analyzer reports it.
 resource "aws_accessanalyzer_archive_rule" "jwks_bucket_public" {
   analyzer_name = aws_accessanalyzer_analyzer.org_external.analyzer_name
